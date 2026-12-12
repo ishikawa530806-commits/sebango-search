@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="サッカー選手の名前から、所属チームとそのときの背番号を調べられます。">
+  <title>背番号ヒストリー</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <h1 class="logo"><a href="#/"><span class="logo-mark" aria-hidden="true">10</span>背番号ヒストリー</a></h1>
+      <form id="search-form" class="search" role="search">
+        <label for="search-input" class="visually-hidden">選手名</label>
+        <input id="search-input" type="search" name="q" placeholder="選手名を入力(例: 本田圭佑)" autocomplete="off" maxlength="80" required>
+        <button type="submit" class="btn btn-primary">検索</button>
+      </form>
+    </div>
+  </header>
+
+  <main id="main" class="container" aria-live="polite">
+    <noscript><p class="message">このページを使うにはJavaScriptを有効にしてください。</p></noscript>
+  </main>
+
+  <footer class="site-footer container small muted">
+    データ: <a href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer">Wikidata</a>(CC0)・
+    <a href="https://ja.wikipedia.org/" target="_blank" rel="noopener noreferrer">ウィキペディア日本語版</a>(CC BY-SA)・
+    写真: <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a>
+  </footer>
+
+  <script src="js/parse.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/wikidata.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

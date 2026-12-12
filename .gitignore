@@ -1,0 +1,12 @@
+# 秘密情報(CLAUDE.md のルール)
+.env.local
+.env*.local
+
+# Claude Code の個人用の設定
+.claude/settings.local.json
+
+# OS・エディタが作るファイル
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
