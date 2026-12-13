@@ -131,7 +131,7 @@
 <table>
   <tr><th style="width:24%">URL</th><th style="width:18%">画面</th><th>内容</th></tr>
   <tr><td><code>#/</code></td><td>検索画面</td><td>選手名・国籍(任意)・所属チーム(任意)の入力欄、使い方の説明、最近の検索履歴(クリックで結果画面へ、消去ボタンあり)。</td></tr>
-  <tr><td><code>#/search?q=名前</code><br><code>#/search?q=名前&amp;c=Q155&amp;t=Q170566</code></td><td>候補選択画面</td><td>同名の選手を最大20人、生年・ポジション・国籍・説明つきで並べる。候補が1人なら <code>location.replace</code> で結果画面へ飛ばす。0人なら「見つかりませんでした」と別表記の提案(国籍・所属チームを指定していたときは、それを外して検索し直すリンクも出す)。<code>q</code> は <code>t</code> があれば空でもよい。</td></tr>
+  <tr><td><code>#/search?q=名前</code><br><code>#/search?q=名前&amp;c=Q155&amp;t=Q170566</code></td><td>候補選択画面</td><td>同名の選手を最大20人、生年・ポジション・国籍・説明つきで並べる。並びは若い順(<code>sortCandidatesByBirth</code>。生年不明は最後、同じ年は検索の関連度の順)。検索で上位の20人を取ってから並べ替えるので、該当する全員の中で若い順ではない。候補が1人なら <code>location.replace</code> で結果画面へ飛ばす。0人なら「見つかりませんでした」と別表記の提案(国籍・所属チームを指定していたときは、それを外して検索し直すリンクも出す)。<code>q</code> は <code>t</code> があれば空でもよい。</td></tr>
   <tr><td><code>#/player/Q123</code></td><td>結果画面</td><td>プロフィール(写真・作者・ライセンス)と所属履歴の表。</td></tr>
 </table>
 <div class="flow">
@@ -299,7 +299,7 @@ buildCareer() → { clubs: CareerRow[], tournaments: CareerRow[],
 
 <h2 id="tests">14. テスト</h2>
 <ul>
-  <li>対象は <code>js/parse.js</code> と <code>js/countries.js</code>。<code>tests/index.html</code> をブラウザで開くと実行され、全部緑なら成功(現在48件)。</li>
+  <li>対象は <code>js/parse.js</code> と <code>js/countries.js</code>。<code>tests/index.html</code> をブラウザで開くと実行され、全部緑なら成功(現在49件)。</li>
   <li>実際のAPIは呼ばない。保存したレスポンス(<code>tests/fixtures.js</code>)と、各言語版の記事から必要な部分だけ抜き出したもの(<code>tests/fixtures-en.js</code>)を使う。</li>
   <li>新しい記事の書き方に対応したら、その実例を <code>fixtures-en.js</code> に足してテストを書く。</li>
 </ul>

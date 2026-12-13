@@ -185,6 +185,28 @@
     return list;
   }
 
+  /**
+   * 候補を若い順(生年の新しい順)に並べる。生年が分からない選手は最後。
+   * 生年が同じなら元の順(検索の関連度の順)を保つ。元の配列は変えない。
+   * @param {Candidate[]} list
+   * @returns {Candidate[]}
+   */
+  function sortCandidatesByBirth(list) {
+    return (Array.isArray(list) ? list : [])
+      .map((c, i) => ({ c, i }))
+      .sort((a, b) => {
+        const ya = typeof a.c.birthYear === "number" ? a.c.birthYear : null;
+        const yb = typeof b.c.birthYear === "number" ? b.c.birthYear : null;
+        if (ya !== yb) {
+          if (ya == null) return 1;
+          if (yb == null) return -1;
+          return yb - ya;
+        }
+        return a.i - b.i;
+      })
+      .map((x) => x.c);
+  }
+
   function indexOrEnd(arr, v) {
     const i = arr.indexOf(v);
     return i < 0 ? arr.length : i;
@@ -1064,6 +1086,7 @@
     mergeIds,
     parseTeamOptions,
     parseCandidates,
+    sortCandidatesByBirth,
     parseWikidataCareer,
     parseWikipediaStats,
     mergeSeasonRows,

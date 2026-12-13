@@ -130,6 +130,24 @@
     eq(P.parseTeamOptions(["Q1"], null), [], "レスポンスが空でも落ちない");
   });
 
+  test("sortCandidatesByBirth: 若い順に並べ、生年不明は最後、同じ年は元の順", () => {
+    const list = [
+      { id: "Q1", birthYear: 1987 },
+      { id: "Q2", birthYear: null },
+      { id: "Q3", birthYear: 2001 },
+      { id: "Q4", birthYear: 1987 },
+      { id: "Q5" },
+      { id: "Q6", birthYear: 1995 },
+    ];
+    eq(P.sortCandidatesByBirth(list).map((c) => c.id), ["Q3", "Q6", "Q1", "Q4", "Q2", "Q5"]);
+    eq(list[0].id, "Q1", "元の配列は変えない");
+    eq(P.sortCandidatesByBirth([]), []);
+    eq(P.sortCandidatesByBirth(null), [], "配列でなくても落ちない");
+    const real = P.sortCandidatesByBirth(P.parseCandidates(F.candidates, ["Q202054", "Q615", "Q191138"]));
+    const years = real.map((c) => c.birthYear).filter((y) => y != null);
+    eq(years, years.slice().sort((a, b) => b - a), "保存したレスポンスでも生年の新しい順");
+  });
+
   test("parseCandidates: 空のレスポンスでも落ちない", () => {
     eq(P.parseCandidates({}), []);
     eq(P.parseCandidates(null), []);
