@@ -130,13 +130,13 @@
 <p>URLの <code>#</code> 以降で画面を決める(ブラウザの「戻る」が使える)。</p>
 <table>
   <tr><th style="width:24%">URL</th><th style="width:18%">画面</th><th>内容</th></tr>
-  <tr><td><code>#/</code></td><td>検索画面</td><td>選手名・国籍(任意)・所属チーム(任意)の入力欄、使い方の説明、最近の検索履歴(クリックで結果画面へ、消去ボタンあり)。</td></tr>
-  <tr><td><code>#/search?q=名前</code><br><code>#/search?q=名前&amp;c=Q155&amp;t=Q170566</code></td><td>候補選択画面</td><td>同名の選手を最大20人、生年・ポジション・国籍・説明つきで並べる。並びは若い順(<code>sortCandidatesByBirth</code>。生年不明は最後、同じ年は検索の関連度の順)。検索で上位の20人を取ってから並べ替えるので、該当する全員の中で若い順ではない。候補が1人なら <code>location.replace</code> で結果画面へ飛ばす。0人なら「見つかりませんでした」と別表記の提案(国籍・所属チームを指定していたときは、それを外して検索し直すリンクも出す)。<code>q</code> は <code>t</code> があれば空でもよい。</td></tr>
+  <tr><td><code>#/</code></td><td>検索画面</td><td>選手名・国籍(任意)・所属チーム(任意)の入力欄と「クリア」ボタン(3つの欄をまとめて空にする)、使い方の説明、最近の検索履歴(クリックで結果画面へ、消去ボタンあり)。</td></tr>
+  <tr><td><code>#/search?q=名前</code><br><code>#/search?q=名前&amp;c=Q155&amp;t=Q170566</code></td><td>候補選択画面</td><td>同名の選手を最大20人、生年・ポジション・国籍・説明つきで並べる。並びは若い順(<code>sortCandidatesByBirth</code>。生年不明は最後、同じ年は検索の関連度の順)。検索で上位の20人を取ってから並べ替えるので、該当する全員の中で若い順ではない。候補が1人でも飛ばさずに一覧で出す。0人なら「見つかりませんでした」と別表記の提案(国籍・所属チームを指定していたときは、それを外して検索し直すリンクも出す)。<code>q</code> は <code>t</code> があれば空でもよい。</td></tr>
   <tr><td><code>#/player/Q123</code></td><td>結果画面</td><td>プロフィール(写真・作者・ライセンス)と所属履歴の表。</td></tr>
 </table>
 <div class="flow">
   <div class="step">検索画面</div><div class="arr">→ 名前・国籍・所属チームを送信 →</div>
-  <div class="step">候補選択画面</div><div class="arr">→ 選手を選ぶ(1人なら自動) →</div>
+  <div class="step">候補選択画面</div><div class="arr">→ 選手を選ぶ(1人でも選ぶ) →</div>
   <div class="step">結果画面</div>
 </div>
 <h3>結果画面の表</h3>

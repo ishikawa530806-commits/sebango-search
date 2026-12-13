@@ -330,11 +330,7 @@
         );
         return;
       }
-      if (candidates.length === 1) {
-        // 1人だけなら候補画面を飛ばす(「戻る」で検索画面に戻れるよう replace する)
-        location.replace("#/player/" + candidates[0].id);
-        return;
-      }
+      // 1人だけでも候補の一覧を出し、選んでもらう
       show(
         h("h2", { class: "page-title", text: label + "の検索結果(" + (candidates.length >= 20 ? "上位20人" : candidates.length + "人") + ")" }),
         h(
@@ -649,6 +645,18 @@
     const next = searchHash(q, countryId, teamId);
     if (location.hash === next) renderSearch(q, countryId, teamId);
     else location.hash = next;
+  });
+
+  // クリア: 選手名・国籍・所属チームの入力を消す(表示中の画面はそのまま)
+  const clearButton = /** @type {HTMLButtonElement} */ (document.getElementById("clear-button"));
+  clearButton.addEventListener("click", () => {
+    clearTimeout(teamSuggestTimer);
+    for (const el of [input, countryInput, teamInput]) {
+      el.value = "";
+      el.setCustomValidity("");
+    }
+    teamList.replaceChildren();
+    input.focus();
   });
 
   input.addEventListener("input", () => input.setCustomValidity(""));

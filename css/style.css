@@ -60,6 +60,8 @@ p { margin: 0 0 8px; }
 .btn:hover { background: #f0f3f1; }
 .btn-primary { background: #0b4d2c; border-color: #0b4d2c; color: #fff; font-weight: 600; }
 .btn-primary:hover { background: #083d23; }
+.btn-clear { background: transparent; border-color: rgba(255, 255, 255, 0.7); color: #fff; }
+.btn-clear:hover { background: rgba(255, 255, 255, 0.15); }
 .btn-link { font: inherit; background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; text-decoration: underline; }
 
 /* ---------- 共通の部品 ---------- */
