@@ -11,7 +11,6 @@
   const JAWIKI_API = "https://ja.wikipedia.org/w/api.php";
   const ENWIKI_API = "https://en.wikipedia.org/w/api.php";
   const COMMONS_API = "https://commons.wikimedia.org/w/api.php";
-  const FOOTBALLER = "Q937857"; // 職業: サッカー選手
   const TIMEOUT_MS = 20000;
   // SPARQLはときどき十数秒かかることがある(サーバー側の上限は60秒)ので長めに待つ
   const SPARQL_TIMEOUT_MS = 50000;
@@ -84,17 +83,21 @@
   }
 
   /**
-   * 名前でサッカー選手を検索し、IDを関連度順に返す。
+   * サッカー選手を検索し、IDを関連度順に返す。
    * Wikidataの全文検索で、職業が「サッカー選手」のものに絞り込む。
+   * 国籍のIDを渡すと国籍(P27)がそのどれかの選手、チームのIDを渡すと所属(P54)にそのチームがある選手だけにする。
+   * 名前は、チームを渡したときは空でもよい。
    * @param {string} name
+   * @param {string[]} [countryIds]
+   * @param {string|null} [teamId]
    * @returns {Promise<string[]>}
    */
-  async function searchPlayerIds(name) {
+  async function searchPlayerIds(name, countryIds, teamId) {
     const resp = await getJson(
       withParams(WIKIDATA_API, {
         action: "query",
         list: "search",
-        srsearch: name + " haswbstatement:P106=" + FOOTBALLER,
+        srsearch: S.parse.playerSearchQuery(name, countryIds, teamId),
         srlimit: "20",
         srprop: "",
         format: "json",
@@ -103,6 +106,66 @@
       })
     );
     return S.parse.parseSearchIds(resp);
+  }
+
+  /**
+   * IDの名前と説明(日本語、なければ英語など)
+   * @param {string[]} ids
+   */
+  function fetchLabels(ids) {
+    return getJson(
+      withParams(WIKIDATA_API, {
+        action: "wbgetentities",
+        ids: ids.join("|"),
+        props: "labels|descriptions",
+        languages: "ja|en",
+        languagefallback: "1",
+        format: "json",
+        origin: "*",
+      })
+    );
+  }
+
+  /**
+   * 入力された文字に当たるサッカーのチーム(クラブ・代表)の候補。入力の途中でも当たる。
+   * @param {string} text
+   * @returns {Promise<Array<{id:string, label:string, description:string}>>}
+   */
+  async function searchTeams(text) {
+    const queries = S.parse.teamSearchQueries(text);
+    if (!queries.length) return [];
+    // 「* 付き」と「* なし」を同時に探し、* 付きの結果を先にして合わせる(理由は teamSearchQueries)
+    const responses = await Promise.all(
+      queries.map((query) =>
+        getJson(
+          withParams(WIKIDATA_API, {
+            action: "query",
+            list: "search",
+            srsearch: query,
+            srlimit: "10",
+            srprop: "",
+            format: "json",
+            formatversion: "2",
+            origin: "*",
+          })
+        )
+      )
+    );
+    const ids = S.parse.mergeIds(responses.map(S.parse.parseSearchIds), 10);
+    if (!ids.length) return [];
+    return S.parse.parseTeamOptions(ids, await fetchLabels(ids));
+  }
+
+  /**
+   * チームのIDから名前と説明を取る(URLから検索画面を開いたとき、チーム名を表示するため)
+   * @param {string} id
+   * @returns {Promise<{id:string, label:string, description:string}|null>}
+   */
+  async function fetchTeam(id) {
+    const [safe] = safeIds([id]);
+    if (!safe) return null;
+    const [team] = S.parse.parseTeamOptions([safe], await fetchLabels([safe]));
+    return team || null;
   }
 
   /**
@@ -385,6 +448,8 @@
   S.api = {
     FetchError,
     searchPlayerIds,
+    searchTeams,
+    fetchTeam,
     fetchCandidates,
     fetchWikidataCareer,
     fetchWikipediaSeasons,

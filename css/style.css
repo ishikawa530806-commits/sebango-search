@@ -43,12 +43,14 @@ p { margin: 0 0 8px; }
   display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px;
   background: #fff; color: var(--accent); font-weight: 800; font-size: 0.95rem;
 }
-.search { flex: 1; display: flex; gap: 8px; min-width: 240px; }
+.search { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; min-width: 240px; }
 .search input {
-  flex: 1; min-width: 0; padding: 10px 12px; font-size: 1rem;
+  flex: 1 1 200px; min-width: 0; padding: 10px 12px; font-size: 1rem;
   border: 0; border-radius: 8px; color: var(--text);
 }
 .search input:focus { outline: 3px solid #9fe0bb; }
+.search .country-input { flex: 0 1 150px; }
+.search .team-input { flex: 0 1 200px; }
 
 /* ---------- ボタン ---------- */
 .btn {

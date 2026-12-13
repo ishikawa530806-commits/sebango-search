@@ -7,7 +7,7 @@
   const S = (window.Sebango = window.Sebango || {});
 
   const PREFIX = "sebango:";
-  const CACHE_VERSION = 4; // 保存する形を変えたら上げる(古いキャッシュは使われなくなる)
+  const CACHE_VERSION = 5; // 保存する形を変えたら上げる(古いキャッシュは使われなくなる)
   const DAY_MS = 24 * 60 * 60 * 1000;
   const HISTORY_KEY = PREFIX + "history";
   const HISTORY_MAX = 8;

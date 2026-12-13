@@ -39,6 +39,98 @@
     return list.map((r) => r.title).filter((t) => /^Q\d+$/.test(t));
   }
 
+  // ---------- 検索の条件 ----------
+
+  const FOOTBALLER = "Q937857"; // 職業: サッカー選手
+  const FOOTBALL = "Q2736"; // 競技: サッカー
+  /** チームの候補にする種類(P31)。クラブ・男子/女子チーム・代表・スポーツクラブなど */
+  const TEAM_TYPES = ["Q476028", "Q103229495", "Q28140340", "Q15944511", "Q6979593", "Q135408445", "Q1194951", "Q847017", "Q20639856"];
+
+  /** 検索語から、検索の命令として読まれる文字(" * : \ や、語の先頭の - ! など)を除き、空白をまとめる */
+  function cleanSearchText(text) {
+    return String(text || "")
+      .replace(/["*:\\~()[\]{}|<>?]/g, " ")
+      .replace(/(^|\s)[-!+]+/g, "$1")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 80);
+  }
+
+  /**
+   * 選手を探す全文検索の文字列を作る。名前・国籍・所属チームのうち、あるものだけ条件にする。
+   * @param {string} name       空でもよい(チームだけで探すとき)
+   * @param {string[]} [countryIds] 国籍(P27)。どれかに当たればよい
+   * @param {string|null} [teamId]  所属チーム(P54)
+   * @returns {string}
+   */
+  function playerSearchQuery(name, countryIds, teamId) {
+    const parts = [cleanSearchText(name), "haswbstatement:P106=" + FOOTBALLER];
+    const countries = (countryIds || []).filter((id) => /^Q\d+$/.test(id));
+    if (countries.length) parts.push("haswbstatement:" + countries.map((id) => "P27=" + id).join("|"));
+    if (teamId && /^Q\d+$/.test(teamId)) parts.push("haswbstatement:P54=" + teamId);
+    return parts.filter(Boolean).join(" ");
+  }
+
+  /**
+   * チームの候補を探す全文検索の文字列を作る。競技がサッカー(P641)で、種類(P31)がクラブ・チーム・代表のものに絞る。
+   * 2つ作る: 入力の途中でも当たるよう最後の語に * を付けたもの(「バルセ」「Manchester Unit」はこちらでしか当たらない)と、
+   * 付けないもの(「日本代表」「鹿島アントラーズ」は * を付けると当たらない)。両方で探して結果を合わせる。
+   * @param {string} text
+   * @returns {string[]} [* 付き, * なし]。探す文字がないときは空
+   */
+  function teamSearchQueries(text) {
+    const words = cleanSearchText(text);
+    if (!words) return [];
+    const filter = " haswbstatement:P641=" + FOOTBALL + " haswbstatement:" + TEAM_TYPES.map((id) => "P31=" + id).join("|");
+    return [words + "*" + filter, words + filter];
+  }
+
+  /**
+   * いくつかの検索結果のIDを、前の結果を優先して重なりなく合わせる
+   * @param {string[][]} lists
+   * @param {number} limit
+   * @returns {string[]}
+   */
+  function mergeIds(lists, limit) {
+    const out = [];
+    for (const list of lists) for (const id of list) if (!out.includes(id) && out.length < limit) out.push(id);
+    return out;
+  }
+
+  /**
+   * @typedef {Object} TeamOption
+   * @property {string} id
+   * @property {string} label        日本語の名前(なければ英語など)
+   * @property {string} description  説明(「日本のサッカークラブ」など)。同じ名前のチームを見分けるため
+   */
+
+  /**
+   * チームの検索結果(IDの順)と、wbgetentities の名前・説明から候補を作る。
+   * 名前が取れないものは除く。同じ名前が2つ以上あるときは、名前にIDを付けて区別する。
+   * @param {string[]} ids
+   * @param {any} entitiesResp wbgetentities(props=labels|descriptions)のレスポンス
+   * @returns {TeamOption[]}
+   */
+  function parseTeamOptions(ids, entitiesResp) {
+    const entities = (entitiesResp && entitiesResp.entities) || {};
+    const pick = (map) => {
+      if (!map || typeof map !== "object") return "";
+      const v = map.ja || map.en || Object.values(map)[0];
+      return v && typeof v.value === "string" ? v.value : "";
+    };
+    const list = [];
+    for (const id of ids) {
+      const e = entities[id];
+      if (!e || e.missing !== undefined) continue;
+      const label = pick(e.labels);
+      if (!label) continue;
+      list.push({ id, label, description: pick(e.descriptions) });
+    }
+    const count = new Map();
+    for (const t of list) count.set(t.label, (count.get(t.label) || 0) + 1);
+    return list.map((t) => (count.get(t.label) > 1 ? Object.assign({}, t, { label: t.label + "(" + t.id + ")" }) : t));
+  }
+
   /**
    * @typedef {Object} Candidate
    * @property {string} id
@@ -889,17 +981,17 @@
    * Wikidata・日本語版・英語版の結果を合わせて、画面に出す所属履歴を作る。
    * クラブ: 日本語版の成績表を優先。背番号がない年度・所属は英語版のシーズン記事で補う。
    *         成績表がなければWikidataの所属をもとにする。
-   * 代表:   Wikidataの所属に加え、英語版の大会メンバー記事から大会ごとの背番号。
+   * 代表:   英語版の大会メンバー記事から大会ごとの背番号(所属期間は画面に出さないので、代表の所属があるかだけを返す)。
    * @param {WikidataStint[]} stints
    * @param {SeasonRow[]} seasonRows
    * @param {{clubSeasons?: EnClubSeason[], tournaments?: EnTournament[]}} [en]
-   * @returns {{clubs: CareerRow[], national: CareerRow[], tournaments: CareerRow[], clubSource: "wikipedia"|"wikidata"|null}}
+   * @returns {{clubs: CareerRow[], tournaments: CareerRow[], hasNational: boolean, clubSource: "wikipedia"|"wikidata"|null}}
    */
   function buildCareer(stints, seasonRows, en) {
     const clubSeasons = (en && en.clubSeasons) || [];
     const tournamentsIn = (en && en.tournaments) || [];
     const clubStints = stints.filter((s) => !s.isNational);
-    const national = stints.filter((s) => s.isNational).map(stintToRow);
+    const hasNational = stints.some((s) => s.isNational);
 
     let clubs;
     let clubSource;
@@ -941,7 +1033,7 @@
         sourceLang: "en",
       }));
 
-    return { clubs, national, tournaments, clubSource };
+    return { clubs, tournaments, hasNational, clubSource };
   }
 
   S.parse = {
@@ -967,6 +1059,10 @@
     normalizeNumber,
     parseSeason,
     parseSearchIds,
+    playerSearchQuery,
+    teamSearchQueries,
+    mergeIds,
+    parseTeamOptions,
     parseCandidates,
     parseWikidataCareer,
     parseWikipediaStats,

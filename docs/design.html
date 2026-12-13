@@ -106,18 +106,19 @@
   <div class="arrow-down">▼</div>
   <div class="layer"><div class="label">通信・保存</div><div class="boxes"><div class="box">js/wikidata.js<small>外部APIの呼び出し(fetchはここだけ)</small></div><div class="box">js/storage.js<small>localStorage</small></div></div></div>
   <div class="arrow-down">▼</div>
-  <div class="layer"><div class="label">変換(通信なし)</div><div class="boxes"><div class="box">js/parse.js<small>レスポンス → 画面用データ。テスト対象</small></div></div></div>
+  <div class="layer"><div class="label">変換(通信なし)</div><div class="boxes"><div class="box">js/parse.js<small>レスポンス → 画面用データ。テスト対象</small></div><div class="box">js/countries.js<small>国籍の一覧と照合。テスト対象</small></div></div></div>
   <div class="arrow-down">▼</div>
   <div class="layer"><div class="label">外部(無料)</div><div class="boxes"><div class="box">Wikidata API / SPARQL</div><div class="box">ウィキペディア 日本語版</div><div class="box">英語版</div><div class="box">伊・西・仏・独・葡・蘭・露語版</div><div class="box">Wikimedia Commons</div></div></div>
 </div>
-<p class="note">各ファイルは即時関数で囲み、機能を <code>window.Sebango</code> に登録する(<code>Sebango.parse</code> / <code>Sebango.storage</code> / <code>Sebango.api</code>)。読み込み順は <code>parse.js → storage.js → wikidata.js → app.js</code> で、後のファイルが前のファイルの機能を使う。</p>
+<p class="note">各ファイルは即時関数で囲み、機能を <code>window.Sebango</code> に登録する(<code>Sebango.parse</code> / <code>Sebango.countries</code> / <code>Sebango.storage</code> / <code>Sebango.api</code>)。読み込み順は <code>parse.js → countries.js → storage.js → wikidata.js → app.js</code> で、後のファイルが前のファイルの機能を使う。</p>
 
 <h2 id="files">4. ファイル構成と役割</h2>
 <table>
   <tr><th style="width:26%">ファイル</th><th>役割</th></tr>
   <tr><td><code>index.html</code></td><td>ヘッダー(ロゴ・検索フォーム)、内容を差し替える <code>&lt;main&gt;</code>、データの出典を書いたフッター。</td></tr>
   <tr><td><code>css/style.css</code></td><td>見た目。色はCSS変数(緑系のアクセント)で管理。</td></tr>
-  <tr><td><code>js/parse.js</code></td><td>SPARQLの結果、日本語版の成績表(HTML)、各言語版の記事本文(wikitext)を画面用のデータに変換し、出典ごとの背番号を1つの所属履歴にまとめる。通信しない。</td></tr>
+  <tr><td><code>js/parse.js</code></td><td>SPARQLの結果、日本語版の成績表(HTML)、各言語版の記事本文(wikitext)を画面用のデータに変換し、出典ごとの背番号を1つの所属履歴にまとめる。選手・チームを探す検索の文字列も作る。通信しない。</td></tr>
+  <tr><td><code>js/countries.js</code></td><td>検索の条件に使う国籍の一覧(約75か国、WikidataのID)と、入力された文字から国を探す処理。通信しない。</td></tr>
   <tr><td><code>js/wikidata.js</code></td><td>外部APIとの通信。タイムアウト、エラーの種類分け(<code>FetchError</code>)、まとめて取得する処理。</td></tr>
   <tr><td><code>js/storage.js</code></td><td>所属履歴・検索結果のキャッシュ(24時間)と検索履歴(最大8件)。</td></tr>
   <tr><td><code>js/app.js</code></td><td>URLの <code>#</code> 以降で画面を切り替え、要素を組み立てて表示する。</td></tr>
@@ -129,12 +130,12 @@
 <p>URLの <code>#</code> 以降で画面を決める(ブラウザの「戻る」が使える)。</p>
 <table>
   <tr><th style="width:24%">URL</th><th style="width:18%">画面</th><th>内容</th></tr>
-  <tr><td><code>#/</code></td><td>検索画面</td><td>使い方の説明と最近の検索履歴(クリックで結果画面へ、消去ボタンあり)。</td></tr>
-  <tr><td><code>#/search?q=名前</code></td><td>候補選択画面</td><td>同名の選手を最大20人、生年・ポジション・国籍・説明つきで並べる。候補が1人なら <code>location.replace</code> で結果画面へ飛ばす。0人なら「見つかりませんでした」と別表記の提案。</td></tr>
+  <tr><td><code>#/</code></td><td>検索画面</td><td>選手名・国籍(任意)・所属チーム(任意)の入力欄、使い方の説明、最近の検索履歴(クリックで結果画面へ、消去ボタンあり)。</td></tr>
+  <tr><td><code>#/search?q=名前</code><br><code>#/search?q=名前&amp;c=Q155&amp;t=Q170566</code></td><td>候補選択画面</td><td>同名の選手を最大20人、生年・ポジション・国籍・説明つきで並べる。候補が1人なら <code>location.replace</code> で結果画面へ飛ばす。0人なら「見つかりませんでした」と別表記の提案(国籍・所属チームを指定していたときは、それを外して検索し直すリンクも出す)。<code>q</code> は <code>t</code> があれば空でもよい。</td></tr>
   <tr><td><code>#/player/Q123</code></td><td>結果画面</td><td>プロフィール(写真・作者・ライセンス)と所属履歴の表。</td></tr>
 </table>
 <div class="flow">
-  <div class="step">検索画面</div><div class="arr">→ 名前を送信 →</div>
+  <div class="step">検索画面</div><div class="arr">→ 名前・国籍・所属チームを送信 →</div>
   <div class="step">候補選択画面</div><div class="arr">→ 選手を選ぶ(1人なら自動) →</div>
   <div class="step">結果画面</div>
 </div>
@@ -142,15 +143,33 @@
 <table>
   <tr><th style="width:26%">表</th><th>列</th><th>備考</th></tr>
   <tr><td>クラブ</td><td>期間・チーム・背番号・出典</td><td>レンタル移籍には「レンタル」のラベル。</td></tr>
-  <tr><td>代表: 大会ごとの背番号</td><td>年・大会・背番号・出典</td><td>英語版の大会メンバー記事から。</td></tr>
-  <tr><td>代表: 所属期間</td><td>期間・チーム・出典</td><td>背番号の列はない(代表の背番号は大会ごとに変わるため)。</td></tr>
+  <tr><td>代表(大会ごとの背番号)</td><td>年・大会・背番号・出典</td><td>英語版の大会メンバー記事から。代表の所属期間の表は出さない。</td></tr>
 </table>
+<h3 id="country">国籍での絞り込み</h3>
+<ul>
+  <li>国籍は任意。空欄なら絞り込まない。</li>
+  <li>入力欄は <code>&lt;datalist&gt;</code> を使う。文字を入れるとブラウザが一覧を日本語名・英語名で絞り込み、そこから選べる。一覧は日本が先頭、ほかは五十音順(<code>js/countries.js</code> の約75か国)。</li>
+  <li>送信すると <code>findCountry</code> で入力された文字を国に当てはめる。全角と半角、大文字と小文字、ひらがなとカタカナ、空白や「・」の違いは無視し、日本語名・英語名・ほかの呼び方(「大韓民国」「USA」など)のどれかと完全に一致したときだけ国を決める。当たらないときは送信せず「国籍は一覧から選んでください(空欄でも検索できます)」と出す。</li>
+  <li>検索は Wikidata の全文検索に <code>haswbstatement:P27=…</code> を付ける。イングランド・スコットランド・ウェールズ・北アイルランドの選手は Wikidata でほとんどが国籍「イギリス」(Q145)なので、<code>P27=Q145|P27=Q21</code> のように両方で探す。</li>
+  <li>国籍は二重国籍のどちらでも当たる(例: 国籍「ブラジル」でフランスとブラジルの国籍を持つ選手も出る)。</li>
+</ul>
+<h3 id="team">所属チームでの絞り込み</h3>
+<ul>
+  <li>所属チームは任意。入れたときは選手名を省ける(そのチームに所属したことがある選手を、Wikidataの検索の順に最大20人)。選手名もチームも空なら「選手名か所属チームを入れてください」と出す。</li>
+  <li>チームは数が多く一覧を持てないので、候補はWikidataから取る。文字を入れて0.3秒止まったら問い合わせ(英数字だけなら2文字から)、<code>&lt;datalist&gt;</code> の中身を差し替える。候補には名前と説明(「日本のサッカークラブ」など)を出し、同じ名前のチームは名前の後ろにIDを付けて区別する。</li>
+  <li>候補の検索は、競技がサッカー(<code>P641=Q2736</code>)で、種類(P31)がサッカークラブ・男子/女子サッカーチーム・代表・スポーツクラブなどのものに絞る。FCバルセロナは「男子サッカーチーム」、ボカ・ジュニアーズは「スポーツクラブ」、サッカー日本代表は「男子サッカーナショナルチーム」で登録されているため、「サッカークラブ」だけでは足りない。</li>
+  <li>最後の語に <code>*</code> を付けた検索と付けない検索を同時に行い、<code>*</code> 付きの結果を先にして合わせる。「バルセ」「Manchester Unit」のような入力途中の文字は <code>*</code> 付きでしか当たらず、「日本代表」「鹿島アントラーズ」は <code>*</code> を付けると当たらないため。</li>
+  <li>候補から選ばずに送信したときは、もう一度候補を探し、名前がちょうど一致するチームがあればそれにする。なければ送信せず「所属チームは候補から選んでください(空欄でも検索できます)」と出す。</li>
+  <li>選手の検索は <code>haswbstatement:P54=チームのID</code> を付ける。クラブ・代表のどちらでもよく、在籍した時期は問わない。</li>
+  <li>検索語から、検索の命令として読まれる文字(<code>"</code> <code>*</code> <code>:</code> <code>|</code> や語の先頭の <code>-</code> <code>!</code> など)を除く。</li>
+</ul>
 <p>画面を切り替えるたびに <code>renderToken</code> を1増やし、通信の結果が返ったときに値が変わっていれば描画しない。古い問い合わせの結果で新しい画面を上書きしないための仕組み。</p>
 
 <h2 id="sources">6. データの取得元</h2>
 <table>
   <tr><th style="width:22%">用途</th><th style="width:30%">取得元</th><th>取得方法</th></tr>
-  <tr><td>選手の検索</td><td>Wikidata API</td><td><code>list=search</code> に <code>haswbstatement:P106=Q937857</code>(職業: サッカー選手)を付けて最大20件。</td></tr>
+  <tr><td>選手の検索</td><td>Wikidata API</td><td><code>list=search</code> に <code>haswbstatement:P106=Q937857</code>(職業: サッカー選手)を付けて最大20件。国籍を指定したときは <code>haswbstatement:P27=Q155</code> も付ける、所属チームを指定したときは <code>haswbstatement:P54=Q170566</code> も付ける(詳しくは<a href="#country">「国籍での絞り込み」</a>・<a href="#team">「所属チームでの絞り込み」</a>)。</td></tr>
+  <tr><td>所属チームの候補</td><td>Wikidata API</td><td><code>list=search</code> で競技がサッカー(<code>P641=Q2736</code>)のクラブ・チーム・代表を探し、<code>wbgetentities</code> で名前と説明を取る。最大10件。</td></tr>
   <tr><td>候補の詳細</td><td>Wikidata SPARQL</td><td>名前・説明・生年(P569)・ポジション(P413)・国籍(P27)・写真(P18)・日本語版と英語版の記事名。</td></tr>
   <tr><td>所属(予備の背番号)</td><td>Wikidata SPARQL</td><td>P54(所属チーム)と修飾子 P1618(背番号)・P580(開始)・P582(終了)・P1642(移籍の種類)。代表かどうかは Q6979593 の下位分類かで判定。</td></tr>
   <tr><td>クラブの背番号(優先)</td><td>ウィキペディア日本語版</td><td><code>action=parse</code> で見出し一覧を取り、「成績」を含む見出し(監督・指導・コーチ成績は除く、最大3つ)の本文HTMLを取得。「背番号」の列がある表だけ読む。</td></tr>
@@ -207,7 +226,7 @@
 <h3>代表</h3>
 <ul>
   <li>大会ごとの背番号: 大会メンバー記事の結果を年の順に並べる。</li>
-  <li>所属期間: Wikidataで代表チームと判定された所属。</li>
+  <li>代表の所属期間は表示しない。Wikidataに代表の所属があるのに大会メンバー記事が見つからないときは、「大会ごとの背番号は表示できません」と知らせる(<code>hasNational</code> で判定)。</li>
 </ul>
 <h3>クラブ名の照合</h3>
 <p>記事名は大文字・小文字、記号、空白の違いをなくして比べる(<code>normTitle</code>)。選手名はアクセント記号の違いもなくして比べる(<code>normName</code>)。</p>
@@ -240,18 +259,19 @@ EnTournament  { title, year, name, numbers[] }
 CareerRow     { period, startYear, team, number|null, isLoan, note,
                 source: "wikipedia"|"wikidata"|"wiki", sourceTitle?, sourceLang? }
 
-buildCareer() → { clubs: CareerRow[], national: CareerRow[],
-                  tournaments: CareerRow[], clubSource }</code></pre>
+buildCareer() → { clubs: CareerRow[], tournaments: CareerRow[],
+                  hasNational: boolean, clubSource }</code></pre>
 
 <h2 id="storage">11. キャッシュと検索履歴</h2>
 <table>
   <tr><th style="width:30%">キー</th><th>内容</th></tr>
-  <tr><td><code>sebango:cache:search:名前</code></td><td>候補の一覧</td></tr>
+  <tr><td><code>sebango:cache:search:名前|国籍|チーム</code></td><td>候補の一覧(国籍・チームは指定がなければ空)</td></tr>
+  <tr><td><code>sebango:cache:team:Q170566</code></td><td>チームの名前と説明(URLから検索画面を開いたときに表示するため)</td></tr>
   <tr><td><code>sebango:cache:player:Q123</code></td><td>結果画面のデータ(選手・所属履歴・写真)</td></tr>
   <tr><td><code>sebango:history</code></td><td>見た選手 <code>{id, name}</code> の配列(新しい順、最大8件)</td></tr>
 </table>
 <ul>
-  <li>キャッシュは <code>{ v: CACHE_VERSION, t: 保存時刻, data }</code> の形で保存し、24時間を過ぎたものと版が違うものは使わない。保存する形を変えたら <code>CACHE_VERSION</code>(現在 4)を上げる。</li>
+  <li>キャッシュは <code>{ v: CACHE_VERSION, t: 保存時刻, data }</code> の形で保存し、24時間を過ぎたものと版が違うものは使わない。保存する形を変えたら <code>CACHE_VERSION</code>(現在 5)を上げる。</li>
   <li>localStorageが使えない環境(プライベートモード、容量オーバー)でもエラーにせず、キャッシュなしで動く。</li>
 </ul>
 
@@ -279,7 +299,7 @@ buildCareer() → { clubs: CareerRow[], national: CareerRow[],
 
 <h2 id="tests">14. テスト</h2>
 <ul>
-  <li>対象は <code>js/parse.js</code>。<code>tests/index.html</code> をブラウザで開くと実行され、全部緑なら成功(現在46件)。</li>
+  <li>対象は <code>js/parse.js</code> と <code>js/countries.js</code>。<code>tests/index.html</code> をブラウザで開くと実行され、全部緑なら成功(現在48件)。</li>
   <li>実際のAPIは呼ばない。保存したレスポンス(<code>tests/fixtures.js</code>)と、各言語版の記事から必要な部分だけ抜き出したもの(<code>tests/fixtures-en.js</code>)を使う。</li>
   <li>新しい記事の書き方に対応したら、その実例を <code>fixtures-en.js</code> に足してテストを書く。</li>
 </ul>

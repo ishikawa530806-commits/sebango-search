@@ -77,6 +77,59 @@
     ok(!/%20/.test(messi.imageFile), "ファイル名はデコード済み");
   });
 
+  test("playerSearchQuery: 名前・国籍・所属チームのうち、あるものだけ条件にする", () => {
+    eq(P.playerSearchQuery("本田", [], null), "本田 haswbstatement:P106=Q937857");
+    eq(P.playerSearchQuery("Silva", ["Q155"], null), "Silva haswbstatement:P106=Q937857 haswbstatement:P27=Q155");
+    eq(P.playerSearchQuery("Kane", ["Q145", "Q21"], null), "Kane haswbstatement:P106=Q937857 haswbstatement:P27=Q145|P27=Q21", "国籍はどれか");
+    eq(P.playerSearchQuery("本田", [], "Q170566"), "本田 haswbstatement:P106=Q937857 haswbstatement:P54=Q170566");
+    eq(P.playerSearchQuery("", ["Q155"], "Q218883"), "haswbstatement:P106=Q937857 haswbstatement:P27=Q155 haswbstatement:P54=Q218883", "名前なし(チームだけ)");
+  });
+
+  test("playerSearchQuery: 検索の命令になる文字やIDでない値は入れない", () => {
+    eq(P.playerSearchQuery('本田" haswbstatement:P31=Q5 -中村', ["Q155 OR x"], "Q1|Q2"), "本田 haswbstatement P31=Q5 中村 haswbstatement:P106=Q937857");
+    eq(P.playerSearchQuery("  Lionel   Messi  ", null, null), "Lionel Messi haswbstatement:P106=Q937857", "空白をまとめる");
+  });
+
+  test("teamSearchQueries: * 付きと * なしの2つを作り、どちらもサッカーのチームに絞る", () => {
+    const [wild, plain] = P.teamSearchQueries("バルセ");
+    ok(wild.startsWith("バルセ* "), "1つめは最後の語に *");
+    ok(plain.startsWith("バルセ haswbstatement:"), "2つめは * なし");
+    for (const q of [wild, plain]) {
+      ok(q.includes("haswbstatement:P641=Q2736"), "競技がサッカー");
+      ok(/haswbstatement:P31=Q476028\|P31=/.test(q), "種類がクラブ・チーム・代表のどれか");
+    }
+    ok(P.teamSearchQueries("Real Madr")[0].startsWith("Real Madr* "), "複数の語");
+    ok(P.teamSearchQueries("鹿島*")[0].startsWith("鹿島* "), "入力の * は二重にしない");
+    eq(P.teamSearchQueries(""), []);
+    eq(P.teamSearchQueries(' "*: '), [], "記号だけなら探さない");
+  });
+
+  test("mergeIds: 前の結果を優先して、重なりなく上限まで合わせる", () => {
+    eq(P.mergeIds([["Q1", "Q2"], ["Q2", "Q3", "Q4"]], 10), ["Q1", "Q2", "Q3", "Q4"]);
+    eq(P.mergeIds([[], ["Q5"]], 10), ["Q5"], "片方が空でもよい");
+    eq(P.mergeIds([["Q1", "Q2"], ["Q3"]], 2), ["Q1", "Q2"], "上限まで");
+  });
+
+  test("parseTeamOptions: 名前と説明を取り、同じ名前のチームはIDを付けて区別する", () => {
+    const resp = {
+      entities: {
+        Q170566: { id: "Q170566", labels: { ja: { value: "サッカー日本代表" } }, descriptions: { ja: { value: "日本の男子サッカーナショナルチーム" } } },
+        Q1: { id: "Q1", labels: { ja: { value: "CRフラメンゴ" } }, descriptions: { ja: { value: "ブラジルのサッカークラブ" } } },
+        Q2: { id: "Q2", labels: { en: { value: "CRフラメンゴ" } }, descriptions: {} },
+        Q3: { id: "Q3", labels: { en: { value: "Boca Juniors women" } } },
+        Q4: { id: "Q4", labels: {} },
+        Q5: { id: "Q5", missing: "" },
+      },
+    };
+    eq(P.parseTeamOptions(["Q170566", "Q1", "Q2", "Q3", "Q4", "Q5", "Q6"], resp), [
+      { id: "Q170566", label: "サッカー日本代表", description: "日本の男子サッカーナショナルチーム" },
+      { id: "Q1", label: "CRフラメンゴ(Q1)", description: "ブラジルのサッカークラブ" },
+      { id: "Q2", label: "CRフラメンゴ(Q2)", description: "" },
+      { id: "Q3", label: "Boca Juniors women", description: "" },
+    ]);
+    eq(P.parseTeamOptions(["Q1"], null), [], "レスポンスが空でも落ちない");
+  });
+
   test("parseCandidates: 空のレスポンスでも落ちない", () => {
     eq(P.parseCandidates({}), []);
     eq(P.parseCandidates(null), []);
@@ -157,15 +210,16 @@
     eq(pick("PFC CSKAモスクワ"), [["2009-10", "18", "国際大会のみ"], ["2010〜2013-14", "7", ""]]);
   });
 
-  test("buildCareer: 成績表があればクラブはウィキペディア、代表はWikidata", () => {
+  test("buildCareer: 成績表があればクラブはウィキペディア。代表は所属があるかだけ", () => {
     const career = P.buildCareer(
       P.parseWikidataCareer(F.careerHonda),
       P.parseWikipediaStats(F.wikiHonda.parse.text)
     );
     eq(career.clubSource, "wikipedia");
     ok(career.clubs.every((r) => r.source === "wikipedia"));
-    ok(career.national.some((r) => r.team === "サッカー日本代表"), "日本代表がある");
-    ok(career.national.every((r) => r.source === "wikidata"));
+    eq(career.hasNational, true, "日本代表の所属がある");
+    ok(!("national" in career), "代表の所属期間は返さない");
+    ok(career.clubs.every((r) => r.team !== "サッカー日本代表"), "代表はクラブの表に入らない");
   });
 
   test("buildCareer: 成績表がなければクラブもWikidata(メッシ)", () => {
@@ -178,7 +232,47 @@
   });
 
   test("buildCareer: データが何もなくても落ちない", () => {
-    eq(P.buildCareer([], []), { clubs: [], national: [], tournaments: [], clubSource: null });
+    eq(P.buildCareer([], []), { clubs: [], tournaments: [], hasNational: false, clubSource: null });
+  });
+
+  // ---------- 国籍 ----------
+
+  const C = window.Sebango.countries;
+
+  test("findCountry: 日本語名・英語名・ほかの呼び方で国が見つかる", () => {
+    eq(C.findCountry("ブラジル").id, "Q155");
+    eq(C.findCountry("brazil").id, "Q155", "大文字小文字は問わない");
+    eq(C.findCountry(" Argentina ").id, "Q414", "前後の空白は無視");
+    eq(C.findCountry("ぶらじる").id, "Q155", "ひらがなでもよい");
+    eq(C.findCountry("ｱﾙｾﾞﾝﾁﾝ").id, "Q414", "半角カナでもよい");
+    eq(C.findCountry("大韓民国").id, "Q884", "正式名でもよい");
+    eq(C.findCountry("ボスニアヘルツェゴビナ").id, "Q225", "中黒がなくてもよい");
+  });
+
+  test("findCountry: 一覧にない文字や空欄は null", () => {
+    eq(C.findCountry(""), null);
+    eq(C.findCountry("   "), null);
+    eq(C.findCountry("ブラ"), null, "途中までの文字では決めない");
+    eq(C.findCountry("アトランティス"), null);
+  });
+
+  test("findCountry: イングランドなどはイギリス(Q145)の国籍でも探す", () => {
+    const england = C.findCountry("イングランド");
+    eq(england.id, "Q21");
+    eq(england.p27, ["Q145", "Q21"]);
+    eq(C.findCountry("United Kingdom").p27, ["Q145"]);
+  });
+
+  test("COUNTRIES: 日本が先頭、IDは重ならず、どれもWikidataのIDの形", () => {
+    eq(C.COUNTRIES[0].id, "Q17");
+    const ids = C.COUNTRIES.map((c) => c.id);
+    eq(new Set(ids).size, ids.length, "IDが重ならない");
+    ok(C.COUNTRIES.every((c) => /^Q\d+$/.test(c.id) && c.p27.length && c.p27.every((p) => /^Q\d+$/.test(p))), "IDの形");
+    const names = C.COUNTRIES.map((c) => c.ja);
+    eq(new Set(names).size, names.length, "日本語名が重ならない");
+    eq(C.findCountryById("Q155").ja, "ブラジル");
+    eq(C.findCountryById("Q999999"), null);
+    eq(C.findCountryById(null), null);
   });
 
   // ---------- 英語版ウィキペディア ----------

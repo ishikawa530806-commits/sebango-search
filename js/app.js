@@ -4,18 +4,115 @@
  * URLの # の後ろで画面を切り替える(ブラウザの「戻る」が使えるように)。
  *   #/                    検索画面
  *   #/search?q=名前       候補選択画面
+ *   #/search?q=名前&c=Q155&t=Q170566  候補選択画面(c: 国籍。js/countries.js の id / t: 所属チームのWikidataのID)
+ *                         q は t があれば空でもよい
  *   #/player/Q123         結果画面
  */
 (function () {
   const S = (window.Sebango = window.Sebango || {});
-  const { api, storage, parse } = S;
+  const { api, storage, parse, countries } = S;
 
   const main = /** @type {HTMLElement} */ (document.getElementById("main"));
   const form = /** @type {HTMLFormElement} */ (document.getElementById("search-form"));
   const input = /** @type {HTMLInputElement} */ (document.getElementById("search-input"));
+  const countryInput = /** @type {HTMLInputElement} */ (document.getElementById("country-input"));
+  const countryList = /** @type {HTMLDataListElement} */ (document.getElementById("country-list"));
+  const teamInput = /** @type {HTMLInputElement} */ (document.getElementById("team-input"));
+  const teamList = /** @type {HTMLDataListElement} */ (document.getElementById("team-list"));
+
+  // 国籍の候補。文字を入れると、ブラウザが日本語名・英語名で絞り込んで出す
+  for (const c of countries.COUNTRIES) {
+    const option = document.createElement("option");
+    option.value = c.ja;
+    option.label = c.en;
+    countryList.append(option);
+  }
 
   /** 画面を切り替えるたびに増やす。古い通信の結果で画面を上書きしないため */
   let renderToken = 0;
+
+  // ---------- 所属チームの候補 ----------
+  // 文字を入れると、少し待ってからWikidataでチームを探し、候補(datalist)を差し替える。
+
+  /** これまでに出した候補(表示名 → チーム)。選ばれた表示名からIDを引くため */
+  const teamsByLabel = new Map();
+  /** 入力した文字ごとの候補(同じ文字で何度も問い合わせないため。ページを開いている間だけ) */
+  const teamSuggestCache = new Map();
+  let teamSuggestTimer = 0;
+
+  /** @param {{id:string, label:string, description:string}} team */
+  function rememberTeam(team) {
+    teamsByLabel.set(team.label, team);
+  }
+
+  /** 入力された文字に当たるチーム(候補として出したもの)。なければ null */
+  function knownTeam(text) {
+    return teamsByLabel.get(text.trim()) || null;
+  }
+
+  /** 候補を探すほどの文字があるか(英数字だけなら2文字以上) */
+  function enoughForSuggest(text) {
+    return /^[\x00-\x7f]*$/.test(text) ? text.length >= 2 : text.length >= 1;
+  }
+
+  async function suggestTeams(text) {
+    let list = teamSuggestCache.get(text);
+    if (!list) {
+      list = await api.searchTeams(text);
+      teamSuggestCache.set(text, list);
+    }
+    if (teamInput.value.trim() !== text) return; // 待っている間に入力が変わった
+    list.forEach(rememberTeam);
+    teamList.replaceChildren(
+      ...list.map((t) => {
+        const option = document.createElement("option");
+        option.value = t.label;
+        if (t.description) option.label = t.description;
+        return option;
+      })
+    );
+  }
+
+  teamInput.addEventListener("input", () => {
+    teamInput.setCustomValidity("");
+    input.setCustomValidity("");
+    clearTimeout(teamSuggestTimer);
+    const text = teamInput.value.trim();
+    if (!text || knownTeam(text) || !enoughForSuggest(text)) return;
+    teamSuggestTimer = setTimeout(() => {
+      // 候補が取れなくても検索はできるので、失敗は画面に出さない
+      suggestTeams(text).catch(() => {});
+    }, 300);
+  });
+
+  /**
+   * 入力欄のチーム名をチームに決める。候補から選んでいなくても、名前がちょうど一致するチームがあればそれにする。
+   * @param {string} text
+   * @returns {Promise<{id:string, label:string, description:string}|null>}
+   */
+  async function resolveTeam(text) {
+    const known = knownTeam(text);
+    if (known) return known;
+    const list = await api.searchTeams(text);
+    list.forEach(rememberTeam);
+    const key = text.trim().toLowerCase();
+    return list.find((t) => t.label.toLowerCase() === key) || null;
+  }
+
+  /**
+   * IDからチームを取る(URLから開いたとき、入力欄と見出しに名前を出すため)
+   * @param {string} id
+   */
+  async function teamById(id) {
+    for (const t of teamsByLabel.values()) if (t.id === id) return t;
+    let team = storage.getCache("team:" + id);
+    if (!team) {
+      team = await api.fetchTeam(id);
+      if (team) storage.setCache("team:" + id, team);
+    }
+    if (team) rememberTeam(team);
+    return team;
+  }
 
   // ---------- 要素を組み立てる小さな関数(innerHTMLは使わない) ----------
 
@@ -101,6 +198,11 @@
   function renderHome() {
     document.title = "背番号ヒストリー";
     input.value = "";
+    input.setCustomValidity("");
+    countryInput.value = "";
+    countryInput.setCustomValidity("");
+    teamInput.value = "";
+    teamInput.setCustomValidity("");
     const history = storage.getHistory();
     show(
       h(
@@ -110,7 +212,7 @@
         h(
           "p",
           { class: "muted" },
-          "選手名を入れると、所属したチームと、そのときの背番号を表示します。日本語でも英語でも検索できます。"
+          "選手名を入れると、所属したチームと、そのときの背番号を表示します。日本語でも英語でも検索できます。国籍や所属チームでも絞り込めます(どちらも入れなくてもかまいません)。所属チームを入れたときは、選手名なしでも、そのチームに所属したことがある選手を探せます。"
         ),
         h(
           "div",
@@ -159,33 +261,71 @@
     input.focus();
   }
 
-  /** @param {string} query */
-  async function renderSearch(query) {
+  /** 検索画面のURL */
+  function searchHash(q, countryId, teamId) {
+    return (
+      "#/search?q=" +
+      encodeURIComponent(q) +
+      (countryId ? "&c=" + encodeURIComponent(countryId) : "") +
+      (teamId ? "&t=" + encodeURIComponent(teamId) : "")
+    );
+  }
+
+  /**
+   * @param {string} query            選手名(チームがあれば空でもよい)
+   * @param {string|null} [countryId] js/countries.js の id。なければ国籍で絞り込まない
+   * @param {string|null} [teamIdIn]  所属チームのWikidataのID。なければチームで絞り込まない
+   */
+  async function renderSearch(query, countryId, teamIdIn) {
     const token = ++renderToken;
     const q = query.trim();
+    const country = countries.findCountryById(countryId);
+    const teamId = teamIdIn && /^Q\d+$/.test(teamIdIn) ? teamIdIn : null;
     input.value = q;
-    document.title = "「" + q + "」の検索結果 - 背番号ヒストリー";
-    if (!q) {
+    input.setCustomValidity("");
+    countryInput.value = country ? country.ja : "";
+    countryInput.setCustomValidity("");
+    teamInput.setCustomValidity("");
+    if (!q && !teamId) {
       location.hash = "#/";
       return;
     }
-    show(loading("「" + q + "」を検索しています…"));
+    show(loading("検索しています…"));
     try {
-      let candidates = storage.getCache("search:" + q);
-      if (!candidates) {
-        const ids = await api.searchPlayerIds(q);
-        candidates = await api.fetchCandidates(ids);
-        storage.setCache("search:" + q, candidates);
-      }
+      const cacheKey = "search:" + q + "|" + (country ? country.id : "") + "|" + (teamId || "");
+      const cached = storage.getCache(cacheKey);
+      // チーム名(表示用)と選手の検索を同時に行う
+      const [team, candidates] = await Promise.all([
+        teamId ? teamById(teamId).catch(() => null) : Promise.resolve(null),
+        cached
+          ? Promise.resolve(cached)
+          : api.searchPlayerIds(q, country ? country.p27 : [], teamId).then(async (ids) => {
+              const list = await api.fetchCandidates(ids);
+              storage.setCache(cacheKey, list);
+              return list;
+            }),
+      ]);
       if (token !== renderToken) return;
+
+      const teamName = team ? team.label : teamId;
+      teamInput.value = team ? team.label : "";
+      const conditions = [country ? "国籍: " + country.ja : null, q && teamId ? "所属チーム: " + teamName : null].filter(Boolean);
+      const label = (q ? "「" + q + "」" : "所属チーム「" + teamName + "」の選手") + (conditions.length ? "(" + conditions.join("、") + ")" : "");
+      document.title = label + "の検索結果 - 背番号ヒストリー";
 
       if (candidates.length === 0) {
         show(
           h(
             "div",
             { class: "message" },
-            h("p", { text: "「" + q + "」に当てはまるサッカー選手が見つかりませんでした。" }),
-            h("p", { class: "muted small", text: "フルネームや英語の表記(例: Kaoru Mitoma)でも試してみてください。" })
+            h("p", { text: label + "に当てはまるサッカー選手が見つかりませんでした。" }),
+            q ? h("p", { class: "muted small", text: "フルネームや英語の表記(例: Kaoru Mitoma)でも試してみてください。" }) : null,
+            country
+              ? h("p", { class: "small" }, h("a", { href: searchHash(q, null, teamId) }, "国籍を指定せずに検索する"))
+              : null,
+            q && teamId
+              ? h("p", { class: "small" }, h("a", { href: searchHash(q, country ? country.id : null, null) }, "所属チームを指定せずに検索する"))
+              : null
           )
         );
         return;
@@ -196,16 +336,24 @@
         return;
       }
       show(
-        h("h2", { class: "page-title", text: "「" + q + "」の検索結果(" + (candidates.length >= 20 ? "上位20人" : candidates.length + "人") + ")" }),
+        h("h2", { class: "page-title", text: label + "の検索結果(" + (candidates.length >= 20 ? "上位20人" : candidates.length + "人") + ")" }),
         h(
           "p",
-          { class: "muted small", text: candidates.length >= 20 ? "調べたい選手を選んでください。見つからないときは、フルネームで検索してください。" : "調べたい選手を選んでください。" }
+          {
+            class: "muted small",
+            text:
+              candidates.length < 20
+                ? "調べたい選手を選んでください。"
+                : q
+                ? "調べたい選手を選んでください。見つからないときは、フルネームで検索するか、国籍・所属チームで絞り込んでください。"
+                : "このチームに所属したことがある選手のうち、上位20人を表示しています。選手名や国籍を入れると絞り込めます。",
+          }
         ),
         h("ul", { class: "candidates" }, candidates.map(candidateItem))
       );
     } catch (err) {
       if (token !== renderToken) return;
-      show(errorBox(err, () => renderSearch(q)));
+      show(errorBox(err, () => renderSearch(q, countryId, teamId)));
     }
   }
 
@@ -366,23 +514,14 @@
           ? careerTable(career.clubs, sourceLink)
           : h("p", { class: "muted", text: "クラブの所属履歴が見つかりませんでした。" })
       ),
-      career.national.length || career.tournaments.length
+      // 代表は大会ごとの背番号だけを出す(所属期間は出さない)
+      career.hasNational || career.tournaments.length
         ? h(
             "section",
             { class: "card" },
-            h("h3", { text: "代表" }),
+            h("h3", { text: "代表(大会ごとの背番号)" }),
             career.tournaments.length
-              ? [h("h4", { class: "subhead", text: "大会ごとの背番号" }), careerTable(career.tournaments, sourceLink, "大会")]
-              : null,
-            career.national.length
-              ? [
-                  h("h4", { class: "subhead", text: "所属期間" }),
-                  // 代表の背番号は大会ごとに変わるので、所属期間の表には出さない
-                  careerTable(career.national, sourceLink, "チーム", false),
-                ]
-              : null,
-            career.tournaments.length
-              ? null
+              ? careerTable(career.tournaments, sourceLink, "大会")
               : h("p", { class: "small muted", text: "代表の背番号は大会ごとに変わります。大会のメンバー記事が見つからなかったため、大会ごとの背番号は表示できません。" })
           )
         : null,
@@ -399,10 +538,8 @@
    * @param {Array<any>} rows
    * @param {(row:any) => Node} sourceLink
    * @param {string} [teamHeader]
-   * @param {boolean} [showNumber] false なら背番号の列を出さない
    */
-  function careerTable(rows, sourceLink, teamHeader, showNumber) {
-    const withNumber = showNumber !== false;
+  function careerTable(rows, sourceLink, teamHeader) {
     return h(
       "div",
       { class: "table-wrap" },
@@ -417,7 +554,7 @@
             null,
             h("th", { scope: "col", text: "期間" }),
             h("th", { scope: "col", text: teamHeader || "チーム" }),
-            withNumber ? h("th", { scope: "col", class: "num-col", text: "背番号" }) : null,
+            h("th", { scope: "col", class: "num-col", text: "背番号" }),
             h("th", { scope: "col", class: "src-col", text: "出典" })
           )
         ),
@@ -436,15 +573,13 @@
                 r.isLoan ? h("span", { class: "tag tag-loan", text: "レンタル" }) : null,
                 r.note ? h("span", { class: "tag", text: r.note }) : null
               ),
-              withNumber
-                ? h(
-                    "td",
-                    { class: "num-col" },
-                    r.number
-                      ? h("span", { class: "jersey", "aria-label": "背番号" + r.number, text: r.number })
-                      : h("span", { class: "unknown", text: "不明" })
-                  )
-                : null,
+              h(
+                "td",
+                { class: "num-col" },
+                r.number
+                  ? h("span", { class: "jersey", "aria-label": "背番号" + r.number, text: r.number })
+                  : h("span", { class: "unknown", text: "不明" })
+              ),
               h("td", { class: "src-col small" }, sourceLink(r))
             )
           )
@@ -459,31 +594,64 @@
     const hash = location.hash || "#/";
     const player = /^#\/player\/(Q\d+)$/.exec(hash);
     if (player) return renderPlayer(player[1]);
-    const search = /^#\/search\?q=(.*)$/.exec(hash);
-    if (search) {
-      let q = "";
-      try {
-        q = decodeURIComponent(search[1]);
-      } catch (e) {
-        q = search[1];
-      }
-      return renderSearch(q);
+    if (hash.startsWith("#/search?")) {
+      const params = new URLSearchParams(hash.slice("#/search?".length));
+      return renderSearch(params.get("q") || "", params.get("c"), params.get("t"));
     }
     renderToken++;
     renderHome();
   }
 
-  form.addEventListener("submit", (e) => {
+  /** 入力欄にメッセージを出す(ブラウザの吹き出し) */
+  function invalid(el, message) {
+    el.setCustomValidity(message);
+    el.reportValidity();
+  }
+
+  let submitting = false;
+
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (submitting) return;
     const q = input.value.trim();
-    if (!q) {
-      input.focus();
+    const countryText = countryInput.value.trim();
+    const teamText = teamInput.value.trim();
+    // 選手名は、所属チームを入れたときだけ省ける
+    if (!q && !teamText) {
+      invalid(input, "選手名か所属チームを入れてください");
       return;
     }
-    const next = "#/search?q=" + encodeURIComponent(q);
-    if (location.hash === next) renderSearch(q);
+    // 国籍・所属チームは空欄でもよい。文字があるのに当たらないときは知らせる
+    const country = countryText ? countries.findCountry(countryText) : null;
+    if (countryText && !country) {
+      invalid(countryInput, "国籍は一覧から選んでください(空欄でも検索できます)");
+      return;
+    }
+    let team = null;
+    if (teamText) {
+      submitting = true;
+      try {
+        team = await resolveTeam(teamText);
+      } catch (err) {
+        invalid(teamInput, "所属チームを確かめられませんでした。通信を確認して、もう一度お試しください");
+        return;
+      } finally {
+        submitting = false;
+      }
+      if (!team) {
+        invalid(teamInput, "所属チームは候補から選んでください(空欄でも検索できます)");
+        return;
+      }
+    }
+    const countryId = country ? country.id : null;
+    const teamId = team ? team.id : null;
+    const next = searchHash(q, countryId, teamId);
+    if (location.hash === next) renderSearch(q, countryId, teamId);
     else location.hash = next;
   });
+
+  input.addEventListener("input", () => input.setCustomValidity(""));
+  countryInput.addEventListener("input", () => countryInput.setCustomValidity(""));
 
   window.addEventListener("hashchange", route);
   route();
